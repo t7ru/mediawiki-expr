@@ -27,9 +27,12 @@ export function clampRoundPlaces(digits) {
 	return Number(x);
 }
 
+const FLOAT_BUF = new DataView(new ArrayBuffer(8));
+
 const POWERS = [
 	1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
 	1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
+	1.0000000000000001e23, // a tie that libm rounds up
 ];
 
 export function phpRound(value, digits) {
@@ -43,7 +46,7 @@ export function phpRound(value, digits) {
 	if (places < -2147483647) places = -2147483647;
 
 	const absPlaces = places < 0 ? -places : places;
-	const exponent = absPlaces > 22 ? Math.pow(10, absPlaces) : POWERS[absPlaces];
+	const exponent = absPlaces > 23 ? floatPow(10, absPlaces) : POWERS[absPlaces];
 
 	let tmp;
 	let tmp2;
@@ -72,6 +75,117 @@ export function phpRound(value, digits) {
 		tmp = converted;
 	}
 	return tmp;
+}
+
+// V8's log, exp and pow can be one bit off from libm, which floor and ceil make visible
+// low is the second half of the last double-double result
+let low = 0;
+
+const SPLIT = 2 ** 27 + 1;
+
+// k * LN2_HI has to be exact
+const LN2_HI = 0.6931471803691238;
+const LN2_LO = 1.9082149292705877e-10;
+
+function twoProduct(a, b) {
+	const p = a * b;
+	const ca = SPLIT * a;
+	const cb = SPLIT * b;
+	const ah = ca - (ca - a);
+	const bh = cb - (cb - b);
+	const al = a - ah;
+	const bl = b - bh;
+	low = ah * bh - p + ah * bl + al * bh + al * bl;
+	return p;
+}
+
+function pow2(n) {
+	FLOAT_BUF.setInt32(0, (n + 1023) << 20);
+	FLOAT_BUF.setInt32(4, 0);
+	return FLOAT_BUF.getFloat64(0);
+}
+
+function scalb(x, k) {
+	const half = k >> 1;
+	return x * pow2(half) * pow2(k - half);
+}
+
+// e^(x + xl) / 2^k - 1
+function expm1(x, xl, k) {
+	const a = x - k * LN2_HI;
+	const b = twoProduct(-k, LN2_LO);
+	const r = a + b;
+	const t = r - a;
+	const h = r / 1024;
+	const l = (a - (r - t) + (b - t) + low + xl) / 1024;
+
+	const s = twoProduct(h, h) / 2;
+	let q = h + s;
+	let ql = h - q + s + low / 2 + h * l + l
+		+ h * h * h * (1 / 6 + h * (1 / 24 + h * (1 / 120 + h / 720)));
+	const n = q + ql;
+	ql += q - n;
+	q = n;
+	for (let i = 0; i < 10; i++) {
+		const p = twoProduct(q, q);
+		const d = 2 * q;
+		const sum = d + p;
+		ql = d - sum + p + (low + 2 * q * ql + 2 * ql);
+		q = sum;
+	}
+	low = ql;
+	return q;
+}
+
+function floatExp(x, xl = 0) {
+	if (!(Math.abs(x) < 746)) return Math.exp(x);
+	const k = Math.round(x / Math.LN2);
+	const q = expm1(x, xl, k);
+	const h = 1 + q;
+	return scalb(h + (1 - h + q + low), k);
+}
+
+function ln(x) {
+	const y = Math.log(x);
+	const k = Math.round(-y / Math.LN2);
+	const q = expm1(-y, 0, k);
+	const ql = low;
+	const m = scalb(x, k);
+	const p = twoProduct(m, q);
+	const d = m - 1 + p + (low + m * ql);
+	low = d - d * d / 2;
+	return y;
+}
+
+function floatLn(x) {
+	return x < Infinity ? ln(x) + low : x;
+}
+
+function floatPow(a, b) {
+	if (b === 2) return a * a;
+	if (b === 0.5 && a > 0) return Math.sqrt(a);
+	// NaN in JS, 1 in C
+	if (a === 1 || (a === -1 && (b === Infinity || b === -Infinity))) return 1;
+	const isInt = Number.isInteger(b);
+	if (a === 10 && isInt && b > -23 && b < 24) {
+		return b < 0 ? 1 / POWERS[-b] : POWERS[b];
+	}
+	const approx = Math.pow(a, b);
+	if (approx === 0 || !Number.isFinite(approx) || b === 0 || b === 1) return approx;
+	if (isInt && b > 0 && b < 54 && Number.isInteger(a) && Math.abs(approx) < 2 ** 53) {
+		let r = 1;
+		for (;;) {
+			if (b & 1) r *= a;
+			b >>= 1;
+			if (b === 0) return r;
+			a *= a;
+		}
+	}
+	const y = ln(Math.abs(a));
+	const yl = low;
+	const p = twoProduct(y, b);
+	const r = floatExp(p, low + b * yl);
+	return approx < 0 ? -r : r;
 }
 
 export function phpAdd(a, b) {
@@ -141,7 +255,7 @@ export function phpPow(a, b) {
 			if (exp & 1n) {
 				const next = result * base;
 				if (!fitsLong(next)) {
-					return Math.pow(Number(a), Number(b));
+					return Number(result) * Number(base) * floatPow(Number(base), Number(exp - 1n));
 				}
 				result = next;
 			}
@@ -149,14 +263,14 @@ export function phpPow(a, b) {
 			if (exp > 0n) {
 				const next = base * base;
 				if (!fitsLong(next)) {
-					return Math.pow(Number(a), Number(b));
+					return Number(result) * floatPow(Number(base) * Number(base), Number(exp));
 				}
 				base = next;
 			}
 		}
 		return result;
 	}
-	return Math.pow(phpAsFloat(a), phpAsFloat(b));
+	return floatPow(phpAsFloat(a), phpAsFloat(b));
 }
 
 export function phpNot(v) {
@@ -174,7 +288,7 @@ export function phpOr(a, b) {
 export function phpLn(x) {
 	x = phpAsFloat(x);
 	if (x <= 0) throw new Error("Invalid argument for ln: less than or equal to 0.");
-	return Math.log(x);
+	return floatLn(x);
 }
 
 export function phpAsin(x) {
@@ -233,7 +347,6 @@ export function phpCmp(a, b, op) {
 }
 
 const POW5 = [1n];
-const FLOAT_BUF = new DataView(new ArrayBuffer(8));
 
 function decimalOf(abs) {
 	FLOAT_BUF.setFloat64(0, abs);
@@ -359,14 +472,14 @@ const cmp = (op) => call(4, (a, b) => phpCmp(a, b, op));
 const OPS = Object.assign(Object.create(null), {
 	"-u": call(10, phpNeg),
 	"+u": call(10, (x) => x),
-	e: call(10, (a, b) => phpMul(a, phpPow(10n, b))),
+	e: call(10, (a, b) => phpMul(a, typeof b === "bigint" ? phpPow(10n, b) : floatPow(10, b))),
 	sin: math("sin"),
 	cos: math("cos"),
 	tan: math("tan"),
 	asin: call(9, phpAsin),
 	acos: call(9, phpAcos),
 	atan: math("atan"),
-	exp: math("exp"),
+	exp: call(9, (x) => floatExp(phpAsFloat(x))),
 	ln: call(9, phpLn),
 	abs: call(9, phpAbs),
 	floor: math("floor"),
