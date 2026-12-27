@@ -520,6 +520,7 @@ const OPS = Object.assign(Object.create(null), {
 	"(": { p: -1 },
 });
 
+const NON_ASCII = /[^\x00-\x7f]/;
 const UNESCAPE = { "&lt;": "<", "&gt;": ">", "&minus;": "-", "−": "-" };
 
 function htmlspecialchars(s) {
@@ -530,6 +531,13 @@ function htmlspecialchars(s) {
 		.replaceAll("'", "&#039;")
 		.replaceAll("<", "&lt;")
 		.replaceAll(">", "&gt;");
+}
+
+function quotedChar(code) {
+	// as in mediawiki's Validator::cleanUp
+	const ch = String.fromCodePoint(code);
+	if (/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/.test(ch)) return "\ufffd";
+	return /\p{M}/u.test(ch) ? "\u25cc" : ch;
 }
 
 function unescapeExpr(expr) {
@@ -566,6 +574,8 @@ function doExpression(expr) {
 	const vals = [];
 	const operators = [];
 
+	// wikitext is always NFC
+	if (NON_ASCII.test(expr)) expr = expr.toWellFormed().normalize("NFC");
 	expr = unescapeExpr(expr);
 
 	let p = 0;
@@ -664,7 +674,7 @@ function doExpression(expr) {
 			} else if ("*/^=<>".includes(char)) {
 				op = char;
 			} else {
-				const ch = String.fromCodePoint(expr.codePointAt(p));
+				const ch = quotedChar(expr.codePointAt(p));
 				throw new Error(
 					`Expression error: Unrecognized punctuation character "${ch}".`,
 				);

@@ -303,7 +303,19 @@ checkError(
 	"1 + , 2",
 	mwError("Expression error: Unrecognized punctuation character &quot;,&quot;."),
 );
-checkError("1\f2", mwError("Expression error: Unrecognized punctuation character &quot;\f&quot;."));
+for (const [expr, char] of [
+	["1\f2", "\ufffd"],
+	["\u03b1\u0301", "\u03ac"],
+	["e\u0301", "\u00e9"],
+	["1 \u0301", "\u25cc"],
+	["\ud800", "\ufffd"],
+	["\u{1f600}", "\u{1f600}"],
+]) {
+	checkError(
+		expr,
+		mwError(`Expression error: Unrecognized punctuation character &quot;${char}&quot;.`),
+	);
+}
 checkError("(2+3", mwError("Expression error: Unclosed bracket."));
 checkError("(", mwError("Expression error: Unclosed bracket."));
 checkError("2+3)", mwError("Expression error: Unexpected closing bracket."));
