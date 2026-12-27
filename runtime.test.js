@@ -14,6 +14,7 @@ import {
 	phpFmod,
 	phpPow,
 	phpNeg,
+	phpAbs,
 	phpCmp,
 	formatExpr,
 } from "./index.js";
@@ -322,18 +323,20 @@ assertSame(phpNeg(5n), -5n, "neg 5n");
 assertSame(phpNeg(-0), 0, "neg -0");
 
 // cmp
-assertSame(phpCmp(1n, 2n, "<"), 1, "cmp 1<2");
-assertSame(phpCmp(2n, 1n, ">"), 1, "cmp 2>1");
-assertSame(phpCmp(1n, 1n, "="), 1, "cmp 1=1");
-assertSame(phpCmp(1n, 2n, "<>"), 1, "cmp 1<>2");
-assertSame(phpCmp(1.5, 1n, ">"), 1, "cmp mixed");
-assertSame(phpCmp(1n, 1.0, "="), 1, "cmp 1n=1.0");
-assertSame(typeof phpCmp(1, 2, "<"), "number", "cmp returns number");
-assertSame(phpCmp(NaN, NaN, "="), 0, "cmp NaN=NaN");
-assertSame(phpCmp(NaN, NaN, "<>"), 1, "cmp NaN<>NaN");
-assertSame(phpCmp(NaN, 1, "<"), 0, "cmp NaN<1");
-assertSame(phpCmp(NaN, 1, "<="), 0, "cmp NaN<=1");
-assertSame(phpCmp(1, NaN, ">="), 0, "cmp 1>=NaN");
+assertSame(phpCmp(1n, 2n, "<"), 1n, "cmp 1<2");
+assertSame(phpCmp(2n, 1n, ">"), 1n, "cmp 2>1");
+assertSame(phpCmp(1n, 1n, "="), 1n, "cmp 1=1");
+assertSame(phpCmp(1n, 2n, "<>"), 1n, "cmp 1<>2");
+assertSame(phpCmp(1.5, 1n, ">"), 1n, "cmp mixed");
+assertSame(phpCmp(1n, 1.0, "="), 1n, "cmp 1n=1.0");
+assertSame(phpNeg(phpCmp(1, 2, "=")), 0n, "neg cmp has no -0");
+assertSame(phpAbs(-5n), 5n, "abs int");
+assertSame(phpAbs(-9223372036854775808n), 9223372036854775808, "abs long min");
+assertSame(phpCmp(NaN, NaN, "="), 0n, "cmp NaN=NaN");
+assertSame(phpCmp(NaN, NaN, "<>"), 1n, "cmp NaN<>NaN");
+assertSame(phpCmp(NaN, 1, "<"), 0n, "cmp NaN<1");
+assertSame(phpCmp(NaN, 1, "<="), 0n, "cmp NaN<=1");
+assertSame(phpCmp(1, NaN, ">="), 0n, "cmp 1>=NaN");
 
 // format
 assertSame(formatExpr(1.25, 2), fromPhp(phpOut.fmt_1_25), "format 1.25");

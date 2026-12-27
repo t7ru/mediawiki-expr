@@ -160,15 +160,15 @@ export function phpPow(a, b) {
 }
 
 export function phpNot(v) {
-	return phpTruthy(v) ? 0 : 1;
+	return phpTruthy(v) ? 0n : 1n;
 }
 
 export function phpAnd(a, b) {
-	return phpTruthy(a) && phpTruthy(b) ? 1 : 0;
+	return phpTruthy(a) && phpTruthy(b) ? 1n : 0n;
 }
 
 export function phpOr(a, b) {
-	return phpTruthy(a) || phpTruthy(b) ? 1 : 0;
+	return phpTruthy(a) || phpTruthy(b) ? 1n : 0n;
 }
 
 export function phpLn(x) {
@@ -204,6 +204,11 @@ export function phpNeg(a) {
 	return a === -0x8000000000000000n ? 9223372036854775808 : -a;
 }
 
+export function phpAbs(a) {
+	if (typeof a === "bigint") return a < 0n ? phpNeg(a) : a;
+	return Math.abs(a);
+}
+
 export function phpCmp(a, b, op) {
 	let cmp;
 	if (typeof a === "bigint" && typeof b === "bigint") {
@@ -212,18 +217,18 @@ export function phpCmp(a, b, op) {
 		const fa = phpAsFloat(a);
 		const fb = phpAsFloat(b);
 		if (Number.isNaN(fa) || Number.isNaN(fb)) {
-			return op === "<>" ? 1 : 0;
+			return op === "<>" ? 1n : 0n;
 		}
 		cmp = fa < fb ? -1 : fa > fb ? 1 : 0;
 	}
 	switch (op) {
-		case "=": return cmp === 0 ? 1 : 0;
-		case "<>": return cmp !== 0 ? 1 : 0;
-		case "<": return cmp < 0 ? 1 : 0;
-		case ">": return cmp > 0 ? 1 : 0;
-		case "<=": return cmp <= 0 ? 1 : 0;
-		case ">=": return cmp >= 0 ? 1 : 0;
-		default: return 0;
+		case "=": return cmp === 0 ? 1n : 0n;
+		case "<>": return cmp !== 0 ? 1n : 0n;
+		case "<": return cmp < 0 ? 1n : 0n;
+		case ">": return cmp > 0 ? 1n : 0n;
+		case "<=": return cmp <= 0 ? 1n : 0n;
+		case ">=": return cmp >= 0 ? 1n : 0n;
+		default: return 0n;
 	}
 }
 
@@ -354,7 +359,7 @@ const cmp = (op) => call(4, (a, b) => phpCmp(a, b, op));
 const OPS = Object.assign(Object.create(null), {
 	"-u": call(10, phpNeg),
 	"+u": call(10, (x) => x),
-	e: call(10, (a, b) => phpMul(a, phpPow(10, b))),
+	e: call(10, (a, b) => phpMul(a, phpPow(10n, b))),
 	sin: math("sin"),
 	cos: math("cos"),
 	tan: math("tan"),
@@ -363,7 +368,7 @@ const OPS = Object.assign(Object.create(null), {
 	atan: math("atan"),
 	exp: math("exp"),
 	ln: call(9, phpLn),
-	abs: math("abs"),
+	abs: call(9, phpAbs),
 	floor: math("floor"),
 	trunc: call(9, (x) => phpToInt(phpAsFloat(x))),
 	ceil: math("ceil"),
