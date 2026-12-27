@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import {
 	phpParseNumber,
 	phpToInt,
+	isOutsideInt,
 	phpAsFloat,
 	phpTruthy,
 	clampRoundPlaces,
@@ -70,16 +71,7 @@ $out = [];
 $out["int_1_9"] = enc((int)1.9);
 $out["int_m1_9"] = enc((int)-1.9);
 $out["int_m0"] = enc((int)(-0.0));
-$out["int_1e20"] = enc((int)1e20);
-$out["int_m1e20"] = enc((int)-1e20);
-$out["int_2_63"] = enc((int)(2**63));
 $out["int_m2_63"] = enc((int)(-(2**63)));
-$out["int_2_64"] = enc((int)(2**64));
-$out["int_2_1023"] = enc((int)(2**1023));
-$out["int_inf"] = enc((int)INF);
-$out["int_nan"] = enc((int)NAN);
-$out["int_1_5_2_64"] = enc((int)(1.5 * 2**64));
-$out["int_2_64_p4096"] = enc((int)(2**64 + 4096));
 $out["round_1_005_2"] = enc(round(1.005, 2));
 $out["round_9_995_2"] = enc(round(9.995, 2));
 $out["round_1_23_m400"] = enc(round(1.23, -400));
@@ -95,11 +87,6 @@ $out["round_15_m1"] = enc(round(15, -1));
 $out["round_1_5_0"] = enc(round(1.5, 0));
 $out["round_2_5_0"] = enc(round(2.5, 0));
 $out["round_m2_5_0"] = enc(round(-2.5, 0));
-$out["round_places_1e20"] = enc(round(1.5, (int)1e20));
-$out["round_places_m1e20"] = enc(round(1.5, (int)-1e20));
-$out["mod_1e20_3"] = enc(((int)1e20) % 3);
-$out["mod_m1e20_3"] = enc(((int)-1e20) % 3);
-$out["mod_1e20_7"] = enc(((int)1e20) % 7);
 $out["mod_5_m3"] = enc(5 % -3);
 $out["mod_m5_3"] = enc((-5) % 3);
 try { $x = 5 % 0; $out["mod_5_0"] = enc($x); }
@@ -212,16 +199,16 @@ assertPhp(phpParseNumber(".5"), "float_dot5");
 assertPhp(phpToInt(1.9), "int_1_9");
 assertPhp(phpToInt(-1.9), "int_m1_9");
 assertPhp(phpToInt(-0), "int_m0");
-assertPhp(phpToInt(1e20), "int_1e20");
-assertPhp(phpToInt(-1e20), "int_m1e20");
-assertPhp(phpToInt(2 ** 63), "int_2_63");
 assertPhp(phpToInt(-(2 ** 63)), "int_m2_63");
-assertPhp(phpToInt(2 ** 64), "int_2_64");
-assertPhp(phpToInt(2 ** 1023), "int_2_1023");
-assertPhp(phpToInt(Infinity), "int_inf");
-assertPhp(phpToInt(NaN), "int_nan");
-assertPhp(phpToInt(1.5 * 2 ** 64), "int_1_5_2_64");
-assertPhp(phpToInt(2 ** 64 + 4096), "int_2_64_p4096");
+assertSame(phpToInt(5n), 5n, "toInt 5n");
+
+// outside int
+for (const v of [2 ** 63, -(2 ** 63) - 2048, 1e20, Infinity, -Infinity, NaN]) {
+	assertSame(isOutsideInt(v), true, `outside ${v}`);
+}
+for (const v of [0, -(2 ** 63), 2 ** 63 - 1024, 9223372036854775807n]) {
+	assertSame(isOutsideInt(v), false, `inside ${v}`);
+}
 
 // truthy
 assertSame(phpTruthy(NaN), true, "truthy NaN");
@@ -254,16 +241,11 @@ assertPhp(phpRound(15n, -1), "round_15_m1");
 assertPhp(phpRound(1.5, 0), "round_1_5_0");
 assertPhp(phpRound(2.5, 0), "round_2_5_0");
 assertPhp(phpRound(-2.5, 0), "round_m2_5_0");
-assertPhp(phpRound(1.5, 1e20), "round_places_1e20");
-assertPhp(phpRound(1.5, -1e20), "round_places_m1e20");
 assertSame(phpRound(5n, 2), 5, "round long places>=0");
 assertSame(clampRoundPlaces(1e20), 2147483647, "clamp places 1e20");
 assertSame(clampRoundPlaces(-1e20), -2147483648, "clamp places -1e20");
 
 // mod
-assertPhp(phpMod(1e20, 3), "mod_1e20_3");
-assertPhp(phpMod(-1e20, 3), "mod_m1e20_3");
-assertPhp(phpMod(1e20, 7), "mod_1e20_7");
 assertPhp(phpMod(5, -3), "mod_5_m3");
 assertPhp(phpMod(-5, 3), "mod_m5_3");
 try {

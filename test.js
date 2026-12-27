@@ -163,9 +163,13 @@ const tests = [
 	["trunc 1e13", 10000000000000],
 	["trunc 1e14", 100000000000000n],
 	["trunc -1e14", -100000000000000n],
-	["trunc 1e20", 7766279631452241920n],
-	["trunc -1e20", -7766279631452241920n],
-	["trunc (2^64)", 0],
+	["trunc trunc 1e18", 1000000000000000000n],
+	["trunc -(2^63)", -9223372036854775808n],
+	["trunc (2^63)", 2 ** 63],
+	["trunc 1e20", 1e20],
+	["trunc -1e20", -1e20],
+	["trunc 1e400", Infinity],
+	["trunc (1e400*0)", NaN],
 
 	// not
 	["not 0", 1],
@@ -188,9 +192,16 @@ const tests = [
 	["10.5 fmod 3.2 fmod 1.1", 0.8999999999999995],
 	["2+3", 5],
 	["3-2", 1],
-	["1e20 mod 3", 2],
-	["-1e20 mod 3", -2],
-	["1e20 mod 7", 6],
+	["1e20 mod 3", 1e20],
+	["-1e20 mod 3", -1e20],
+	["1e400 mod 2", Infinity],
+	["123 mod 2^64", 123],
+	["7 mod -1e400", 7],
+	["7 mod (1e400*0)", NaN],
+	["(1e400*0) mod 7", NaN],
+	["0^-1", Infinity],
+	["(-0)^-1", Infinity],
+	["0^-1 + 1", Infinity],
 
 	// round
 	["9.876 round 2", 9.88],
@@ -200,6 +211,9 @@ const tests = [
 	["9.995 round 2", 10],
 	["-15 round -1", -20],
 	["1.23 round -400", 0],
+	["1.25 round 2^64", 1.25],
+	["1.25 round -1e400", 0],
+	["1.25 round (1e400*0)", NaN],
 
 	// compare
 	["3.0 = 3", 1],
@@ -245,33 +259,6 @@ for (const row of tests) {
 	check(expr, expected, {}, epsilon);
 }
 
-// PHP trunc(2^63) overflows to -2^63, which JS represents exactly
-// thus, accept either the number or the bigint
-{
-	const expr = "trunc (2^63)";
-	try {
-		const actual = evaluateExpr(expr);
-		const pass =
-			Object.is(actual, -9223372036854775808) ||
-			actual === -9223372036854775808n;
-		if (pass) {
-			console.log(`[Pass] ${expr} === ${String(actual)}`);
-		} else {
-			console.error(`[Fail] ${expr}`);
-			console.error(
-				` - Expected: -9223372036854775808 or -9223372036854775808n`,
-			);
-			console.error(` - Actual:   ${String(actual)} (${typeof actual})\n`);
-			hasFailures = true;
-		}
-	} catch (error) {
-		console.error(
-			`[Fail] ${expr} threw unexpected JS error: ${error.message}\n`,
-		);
-		hasFailures = true;
-	}
-}
-
 // errors
 console.log(
 	'\n-> Error tests (should return MediaWiki <strong class="error">...)',
@@ -279,6 +266,7 @@ console.log(
 
 checkError("1/0", mwError("Division by zero."));
 checkError("5 mod 0", mwError("Division by zero."));
+checkError("1e400 mod 0", mwError("Division by zero."));
 checkError("5 fmod 0", mwError("Division by zero."));
 checkError(
 	"ln 0",
@@ -375,7 +363,7 @@ const formatted = [
 	["trunc (2^53)", "9007199254740992"],
 	["1501^5", "7.6190962725075E+15"],
 	["1e20", "1.0E+20"],
-	["trunc 1e20", "7766279631452241920"],
+	["trunc 1e20", "1.0E+20"],
 	["1e-4", "0.0001"],
 	["1e-5", "1.0E-5"],
 	["1e14", "1.0E+14"],
@@ -393,7 +381,8 @@ const formatted = [
 	["cos .1", "0.99500416527803"],
 	["pi", "3.1415926535898"],
 	["2^63", "9.2233720368548E+18"],
-	["trunc (2^63)", "-9223372036854775808"],
+	["trunc (2^63)", "9.2233720368548E+18"],
+	["trunc -(2^63)", "-9223372036854775808"],
 	["", ""],
 	["()", ""],
 ];

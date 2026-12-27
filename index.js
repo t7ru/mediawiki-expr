@@ -4,8 +4,12 @@ export function phpParseNumber(lexeme) {
 }
 
 export function phpToInt(d) {
-	// php's (int) cast wraps out-of-range floats mod 2^64 instead of saturating
-	return Number.isFinite(d) ? BigInt.asIntN(64, BigInt(Math.trunc(d))) : 0n;
+	return typeof d === "bigint" ? d : BigInt(Math.trunc(d));
+}
+
+export function isOutsideInt(v) {
+	// negated so that NaN is outside
+	return typeof v === "number" && !(v >= -(2 ** 63) && v < 2 ** 63);
 }
 
 function fitsLong(r) {
@@ -21,7 +25,7 @@ export function phpTruthy(v) {
 }
 
 export function clampRoundPlaces(digits) {
-	const x = typeof digits === "bigint" ? digits : phpToInt(digits);
+	const x = phpToInt(digits);
 	if (x > 2147483647n) return 2147483647;
 	if (x < -2147483648n) return -2147483648;
 	return Number(x);
@@ -36,6 +40,10 @@ const POWERS = [
 ];
 
 export function phpRound(value, digits) {
+	if (isOutsideInt(digits)) {
+		if (Number.isNaN(digits)) return NaN;
+		return digits < 0 ? 0n : value;
+	}
 	let places = clampRoundPlaces(digits);
 	if (typeof value === "bigint") {
 		if (places >= 0) return Number(value);
@@ -228,10 +236,10 @@ export function phpDiv(a, b) {
 }
 
 export function phpMod(a, b) {
-	const left = typeof a === "bigint" ? a : phpToInt(a);
-	const right = typeof b === "bigint" ? b : phpToInt(b);
+	if (isOutsideInt(b)) return Number.isNaN(b) ? NaN : a;
+	const right = phpToInt(b);
 	if (!phpTruthy(right)) throw new Error("Division by zero.");
-	return left % right;
+	return isOutsideInt(a) ? a : phpToInt(a) % right;
 }
 
 export function phpFmod(a, b) {
@@ -241,7 +249,13 @@ export function phpFmod(a, b) {
 	return a % b;
 }
 
+export function phpTrunc(x) {
+	return isOutsideInt(x) ? x : phpToInt(x);
+}
+
 export function phpPow(a, b) {
+	// mediawiki has INF even for -0
+	if (!phpTruthy(a) && b < 0) return Infinity;
 	if (typeof a === "bigint" && typeof b === "bigint" && b >= 0n) {
 		if (b === 0n) return 1n;
 		if (a === 0n) return 0n;
@@ -483,7 +497,7 @@ const OPS = Object.assign(Object.create(null), {
 	ln: call(9, phpLn),
 	abs: call(9, phpAbs),
 	floor: math("floor"),
-	trunc: call(9, (x) => phpToInt(phpAsFloat(x))),
+	trunc: call(9, phpTrunc),
 	ceil: math("ceil"),
 	not: call(9, phpNot),
 	sqrt: call(9, phpSqrt),
