@@ -54,4 +54,6 @@ Returns:
 
 ## Notes
 
-- `cos` can differ from PHP by one unit in the last place due to the platform libm.
+- Results target the latest supported versions of PHP and MediaWiki. Older versions mostly match, except in edge cases.
+- Error messages are MediaWiki's English defaults.
+- Trigonometric functions can differ from PHP by one unit in the last place due to the platform libm.
