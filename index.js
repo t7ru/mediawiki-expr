@@ -463,11 +463,12 @@ export function formatExpr(value, precision = 14) {
 	return neg ? `-${out}` : out;
 }
 
+const INT_LIMIT = 10n ** 14n;
+
 function normalizeResult(v) {
 	// a php int past 14 digits prints in full
 	// unlike the same float
-	const limit = 10n ** 14n;
-	return typeof v === "bigint" && v > -limit && v < limit ? Number(v) : v;
+	return typeof v === "bigint" && v > -INT_LIMIT && v < INT_LIMIT ? Number(v) : v;
 }
 
 const MAX_STACK_SIZE = 100;
