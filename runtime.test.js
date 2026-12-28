@@ -87,6 +87,9 @@ $out["round_15_m1"] = enc(round(15, -1));
 $out["round_1_5_0"] = enc(round(1.5, 0));
 $out["round_2_5_0"] = enc(round(2.5, 0));
 $out["round_m2_5_0"] = enc(round(-2.5, 0));
+$out["round_big_m1"] = enc(round(49081475939601656.0, -1));
+$out["round_big_1"] = enc(round(464883486973121.75, 1));
+$out["round_13"] = enc(round(932.0248395670205, 13));
 $out["mod_5_m3"] = enc(5 % -3);
 $out["mod_m5_3"] = enc((-5) % 3);
 try { $x = 5 % 0; $out["mod_5_0"] = enc($x); }
@@ -241,6 +244,10 @@ assertPhp(phpRound(15n, -1), "round_15_m1");
 assertPhp(phpRound(1.5, 0), "round_1_5_0");
 assertPhp(phpRound(2.5, 0), "round_2_5_0");
 assertPhp(phpRound(-2.5, 0), "round_m2_5_0");
+// fails once php releases its GH-26454 round() fix!!!
+assertPhp(phpRound(49081475939601656, -1), "round_big_m1");
+assertPhp(phpRound(464883486973121.75, 1), "round_big_1");
+assertPhp(phpRound(932.0248395670205, 13), "round_13");
 assertSame(phpRound(5n, 2), 5, "round long places>=0");
 assertSame(clampRoundPlaces(1e20), 2147483647, "clamp places 1e20");
 assertSame(clampRoundPlaces(-1e20), -2147483648, "clamp places -1e20");
